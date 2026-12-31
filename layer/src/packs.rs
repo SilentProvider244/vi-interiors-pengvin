@@ -125,6 +125,33 @@ fn bundle(data: &Path, names: &[String]) -> std::io::Result<Bundles> {
     Ok((made, inside))
 }
 
+/// How many files a process may have open, as PengVIn itself asks for with some cards, and how many of them are left to everything else.
+const OPEN_FILES: u64 = 16_384;
+const OTHER_FILES: u64 = 1024;
+
+/// The game keeps every archive of every pack open, some 2000, and stops when one cannot be opened. Many systems allow a process 1024 until it
+/// asks for more. Gives how many it may have open now.
+fn allow_open_files(wanted: u64) -> u64 {
+    let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+    // SAFETY: both calls get a limit of our own.
+    unsafe {
+        if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) != 0 {
+            return 0;
+        }
+        let before = limit.rlim_cur;
+        limit.rlim_cur = before.max(wanted.min(limit.rlim_max));
+        if limit.rlim_cur > before && libc::setrlimit(libc::RLIMIT_NOFILE, &limit) != 0 {
+            return before;
+        }
+    }
+    limit.rlim_cur
+}
+
+/// How many files the packs have.
+fn count_files(packs: &Path, names: &[String]) -> u64 {
+    names.iter().map(|name| std::fs::read_dir(packs.join(name).join("levels")).map_or(0, |files| files.count() as u64) + 3).sum()
+}
+
 /// Has PengVIn show the packs in the game's folder, before the game looks for them.
 pub fn stage(title_base: usize, data: &str) -> Result<(), String> {
     let data = Path::new(data);
@@ -134,6 +161,11 @@ pub fn stage(title_base: usize, data: &str) -> Result<(), String> {
         return Ok(());
     }
     log::info(&format!("{} packs in the mod's data folder", names.len()));
+    let (files, allowed) = (count_files(&data.join(PACKS), &names), allow_open_files(OPEN_FILES));
+    log::info(&format!("they have {files} files; the game may have {allowed} open"));
+    if allowed < files + OTHER_FILES {
+        return Err(format!("the system lets the game open {allowed} files, and the buildings need {}", files + OTHER_FILES));
+    }
     let (bundles, inside) = match bundle(data, &names) {
         Ok(made) => made,
         Err(problem) => {
@@ -183,6 +215,21 @@ mod tests {
         for file in files {
             std::fs::write(pack.join("levels").join(file), name).unwrap();
         }
+    }
+
+    #[test]
+    fn a_process_may_open_more_files_than_at_first() {
+        let mut limit = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: a limit of our own.
+        unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) };
+        limit.rlim_cur = 1024.min(limit.rlim_max);
+        // SAFETY: as above.
+        unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) };
+        let allowed = allow_open_files(OPEN_FILES);
+        assert_eq!(allowed, OPEN_FILES.min(limit.rlim_max));
+        assert_eq!(allow_open_files(100), allowed, "never fewer than before");
+        let open: Vec<_> = (0..3000).map_while(|_| std::fs::File::open("/dev/null").ok()).collect();
+        assert_eq!(open.len(), 3000);
     }
 
     #[test]
