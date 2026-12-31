@@ -1,0 +1,19 @@
+# CrumbleCode's Windows layer of VI Interiors, brought back to PengVIn: the same names as PengVIn's `pengvin-mod`, which the loader uses,
+# on top of the real one in ../sdk.
+[package]
+name = "pengvin-mod"
+version = "0.7.1"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(copy_files)'] }
+
+[dependencies]
+host = { package = "pengvin-mod", path = "../sdk/pengvin-mod" }
+miniz_oxide = { version = "=0.8.9", features = ["with-alloc"] }
+serde_json = "1"
+
+[dev-dependencies]
+libc = "0.2"

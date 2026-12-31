@@ -1,0 +1,8 @@
+[workspace]
+members = ["loader", "layer"]
+exclude = ["sdk"]
+resolver = "3"
+
+[profile.release]
+strip = true
+lto = "thin"
