@@ -39,6 +39,8 @@ const CLEAR_PED_TASKS_IMMEDIATELY: u64 = 0x834C_DF67_555C_B075;
 const SET_ENTITY_COORDS_NO_OFFSET: u64 = 0x53E2_5C7A_DC65_CCAE;
 const CREATE_ITEMSET: u64 = 0xCCDF_F9A5_5E50_E9F7;
 const DESTROY_ITEMSET: u64 = 0xEFAB_646D_8ED4_3960;
+/// The list which the game gives may be one that another mod left open, with what is in it.
+const CLEAR_ITEMSET: u64 = 0xF641_1EB9_DF5B_40F1;
 const GET_ITEMSET_SIZE: u64 = 0x539F_E756_AA0D_1C8A;
 const GET_INDEXED_ITEM_IN_ITEMSET: u64 = 0xF054_89ED_D8A5_D1D3;
 /// A place, how far from there, the set they go in, and what kind: 1 for people.
@@ -582,6 +584,7 @@ unsafe fn late_one(stand: Place, ours: &[[u64; 2]]) -> Option<[u64; 2]> {
     unsafe {
         let [set] = Natives.call::<1>(CREATE_ITEMSET, &[1])?;
         let set = u64::from(set as u32);
+        Natives.call::<1>(CLEAR_ITEMSET, &[set]);
         Natives.call::<1>(GET_ENTITIES_NEAR_POINT, &[two(x, y), u64::from(z), float(1.0), set, 1]);
         let count = Natives.call::<1>(GET_ITEMSET_SIZE, &[set]).map_or(0, |[count]| count as u32).min(40);
         let mut found = None;

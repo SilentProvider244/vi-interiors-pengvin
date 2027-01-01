@@ -12,6 +12,8 @@ use crate::locked::hash;
 
 const CREATE_ITEMSET: u64 = 0xCCDF_F9A5_5E50_E9F7;
 const DESTROY_ITEMSET: u64 = 0xEFAB_646D_8ED4_3960;
+/// The list which the game gives may be one that another mod left open, with what is in it.
+const CLEAR_ITEMSET: u64 = 0xF641_1EB9_DF5B_40F1;
 const GET_ITEMSET_SIZE: u64 = 0x539F_E756_AA0D_1C8A;
 const GET_INDEXED_ITEM_IN_ITEMSET: u64 = 0xF054_89ED_D8A5_D1D3;
 /// A place, how far from there, the set they go in, and what kind.
@@ -103,6 +105,7 @@ pub unsafe fn keep(player: [u64; 2], seconds: f64) {
             held.known.clear();
         }
         let set = u64::from(number(CREATE_ITEMSET, &[1]));
+        number(CLEAR_ITEMSET, &[set]);
         number(GET_ENTITIES_NEAR_POINT, &[here[0], u64::from(here[1] as u32), u64::from(NEAR.to_bits()), set, OBJECTS]);
         for index in 0..u64::from(number(GET_ITEMSET_SIZE, &[set]).min(MOST_OBJECTS)) {
             let item = number(GET_INDEXED_ITEM_IN_ITEMSET, &[index, set]);
