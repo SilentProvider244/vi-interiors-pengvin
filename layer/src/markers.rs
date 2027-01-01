@@ -178,7 +178,7 @@ pub unsafe fn keep(player: Option<[f32; 3]>) {
         }
     }
     if made > 0 && within.is_none() {
-        log::info(&format!("{made} interiors marked on the map"));
+        log::info(&format!("{made} interiors marked on the map, as {home:?} or {building:?}"));
     }
 }
 

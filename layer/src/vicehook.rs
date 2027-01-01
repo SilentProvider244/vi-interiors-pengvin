@@ -7,7 +7,8 @@ use crate::{log, runtime};
 
 const NOTICE_MS: u32 = 9_000;
 const GET_CURRENT_LANGUAGE: u64 = 0x397C_A033_246E_825A;
-const GERMAN: u64 = 2;
+/// What the native gives for German: the hash of the language's short name, "de" or "de-de"; 2 is its number in older lists.
+const GERMAN: [u64; 3] = [0x64CB_58DA, 0x2FCD_635A, 2];
 
 const CREATE_PED: u64 = 0x84FA_C91E_D5FE_7B56;
 const SET_ENTITY_VISIBLE: u64 = 0x37B2_7ED0_E86B_4B03;
@@ -29,7 +30,7 @@ static IS_GERMAN: AtomicBool = AtomicBool::new(false);
 pub unsafe fn ask_language() {
     // SAFETY: the caller's; the native takes nothing.
     let language = unsafe { call(GET_CURRENT_LANGUAGE, &[]) }.map(|found| found[0] & 0xFFFF_FFFF);
-    IS_GERMAN.store(language == Some(GERMAN), Ordering::Relaxed);
+    IS_GERMAN.store(language.is_some_and(|language| GERMAN.contains(&language)), Ordering::Relaxed);
 }
 
 /// The text in the game's language: German, or English for every other one.
