@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Instant;
 
 use crate::settings::Settings;
-use crate::{Host, LogLevel, NativeMod, after_load, diary, emptied, fake_doors, held_lights, hooks, kept_whole, locked, log, made, map_shapes, markers, packs, people, seats, share, vicehook};
+use crate::{Host, LogLevel, NativeMod, after_load, diary, emptied, fake_doors, held_lights, hooks, kept_whole, locked, log, made, map_shapes, markers, packs, people, room, seats, share, vicehook};
 
 const PLAYER_PED_ID: u64 = 0x6471_F11F_F69D_8A77;
 const FRAMES_BETWEEN_MARKER_CHECKS: u32 = 120;
@@ -78,6 +78,7 @@ impl<T: NativeMod> host::NativeMod for Runner<T> {
         take_recipes(&Path::new(real.mod_dir()).join(RECIPES), &Path::new(folder).join(RECIPES)).map_err(|problem| format!("the recipes cannot be read: {problem}"))?;
         let title_base = real.title_base();
         let host = Host { title_base, mod_dir: folder };
+        room::stage(title_base);
         made::stage(title_base, folder)?;
         packs::stage(title_base, folder)?;
         kept_whole::stage(title_base)?;

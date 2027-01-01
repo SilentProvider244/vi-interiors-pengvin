@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "addon-packs"
-version = "0.7.1-win.18-pengvin.5"
+version = "0.7.1-win.20-pengvin.1"
 dependencies = [
- "pengvin-mod 0.7.1-win.18-pengvin.5",
+ "pengvin-mod 0.7.1-win.20-pengvin.1",
  "serde",
  "serde_json",
 ]
@@ -50,7 +50,7 @@ version = "0.3.1"
 
 [[package]]
 name = "pengvin-mod"
-version = "0.7.1-win.18-pengvin.5"
+version = "0.7.1-win.20-pengvin.1"
 dependencies = [
  "libc",
  "miniz_oxide",

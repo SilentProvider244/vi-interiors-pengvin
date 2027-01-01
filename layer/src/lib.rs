@@ -24,6 +24,7 @@ mod people;
 mod plants;
 #[doc(hidden)]
 mod recipe;
+mod room;
 pub mod runtime;
 mod seats;
 mod settings;
