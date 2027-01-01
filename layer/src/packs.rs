@@ -221,10 +221,36 @@ fn count_files(packs: &Path, names: &[String]) -> u64 {
     names.iter().map(|name| std::fs::read_dir(packs.join(name).join("levels")).map_or(0, |files| files.count() as u64) + 3).sum()
 }
 
-/// Has PengVIn show the packs in the game's folder, before the game looks for them.
+/// What the game gets: the bundles by name, and every folder to show with its name. Without bundles there would be too many packs for the game,
+/// so then there is none of it.
+fn prepare(data: &Path, folder: &Path, mut names: Vec<String>) -> Result<(Vec<String>, Vec<(String, PathBuf)>), String> {
+    let (bundles, inside) = bundle(data, folder, &names).map_err(|problem| format!("the bundles cannot be made: {problem}"))?;
+    names.retain(|name| !inside.contains(name));
+    log::info(&format!("{} of them are given to the game in {} bundles", inside.len(), bundles.len()));
+    let of_bundles = bundles.iter().map(|name| (name.clone(), folder.join(name)));
+    let places = of_bundles.chain(names.iter().map(|name| (name.clone(), data.join(PACKS).join(name)))).collect();
+    Ok((bundles, places))
+}
+
+/// Has every one of them shown, or none: the doors, walls and people of the mod are for all of them. Gives their handles.
+fn show_all(places: &[(String, PathBuf)], mut show: impl FnMut(&str, &str) -> Option<u64>, mut hide: impl FnMut(u64)) -> Result<Vec<u64>, String> {
+    let mut handles = Vec::new();
+    for (name, place) in places {
+        match place.to_str().and_then(|place| show(name, place)) {
+            Some(handle) => handles.push(handle),
+            None => {
+                handles.into_iter().for_each(&mut hide);
+                return Err(format!("{name}: PengVIn does not show it in the game's folder, perhaps because another mod has the same files. No building is opened"));
+            }
+        }
+    }
+    Ok(handles)
+}
+
+/// Has PengVIn show the packs in the game's folder, before the game looks for them. With an error the mod does not start, and changes nothing.
 pub fn stage(title_base: usize, data: &str) -> Result<(), String> {
     let data = Path::new(data);
-    let mut names = read(&data.join(PACKS));
+    let names = read(&data.join(PACKS));
     if names.is_empty() {
         log::info("there are no buildings yet: they are made once you are in the world");
         return Ok(());
@@ -239,31 +265,19 @@ pub fn stage(title_base: usize, data: &str) -> Result<(), String> {
         log::warn(&format!("the bundles of the last start stay: {problem}"));
     }
     let folder = new_folder(data);
-    let (bundles, inside) = match bundle(data, &folder, &names) {
-        Ok(made) => made,
-        Err(problem) => {
-            log::error(&format!("the packs go to the game one by one, and it stops if they are more than some 215: no bundles, {problem}"));
-            Default::default()
-        }
-    };
-    names.retain(|name| !inside.contains(name));
-    log::info(&format!("{} of them are given to the game in {} bundles", inside.len(), bundles.len()));
-    let shown: Vec<(&String, PathBuf)> =
-        bundles.iter().map(|name| (name, folder.join(name))).chain(names.iter().map(|name| (name, data.join(PACKS).join(name)))).collect();
+    let (bundles, places) = prepare(data, &folder, names)?;
     let host = runtime::host().ok_or("PengVIn is not there")?;
-    let mut kept = Vec::new();
-    for (name, place) in &shown {
-        let place = place.to_str().ok_or("the data folder's name is not text")?;
-        match host.files().overlay(&format!("pack/{name}"), place) {
-            Some(handle) if bundles.contains(name) => kept.push(((*name).clone(), handle)),
-            Some(_) => {}
-            None => log::error(&format!("{name}: PengVIn does not show it in the game's folder, so what is in it stays shut")),
-        }
-    }
-    *SHOWN.lock().unwrap_or_else(|broken| broken.into_inner()) = Some(Shown { data: data.to_owned(), folder, bundles: kept });
-    // Upstream adds the packs that interiors name; the map's belong to none.
-    let own = bundles.iter().chain(names.iter().filter(|name| name.starts_with(map_shapes::PACK)));
-    let paths = own.filter_map(|name| CString::new(format!("{GAME_FOLDER}{name}")).ok()).collect();
+    let handles = show_all(
+        &places,
+        |name, place| host.files().overlay(&format!("pack/{name}"), place),
+        |handle| {
+            host.files().remove(handle);
+        },
+    )?;
+    // Upstream adds the packs that interiors name; the map's belong to none. The bundles are the first of the places.
+    let own = places.iter().map(|(name, _)| name).enumerate().filter(|(at, name)| *at < bundles.len() || name.starts_with(map_shapes::PACK));
+    let paths = own.filter_map(|(_, name)| CString::new(format!("{GAME_FOLDER}{name}")).ok()).collect();
+    *SHOWN.lock().unwrap_or_else(|broken| broken.into_inner()) = Some(Shown { data: data.to_owned(), folder, bundles: bundles.into_iter().zip(handles).collect() });
     let _ = TO_ADD.set(ToAdd { title_base, paths, then: OnceLock::new() });
     Ok(())
 }
@@ -378,6 +392,33 @@ mod tests {
         let moved = move_on(&mut shown, |name, handle, _| (name != "vi_bundle_02" || handle == 0).then_some(handle + 20));
         assert_eq!(moved.unwrap(), 1);
         assert!(second.join(file).is_file() && shown.bundles[1].1 == 20);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn without_all_of_the_packs_there_is_none() {
+        let folder = folder("refused");
+        for number in 0..12 {
+            made(&folder, &format!("int_home_{number:02}"), &[&format!("int_home_{number:02}_models0.rpf")]);
+        }
+        made(&folder, "int_hotel", &["int_hotel_metadata.rpf", "elevators"]);
+        let names = read(&folder.join("pack"));
+        let (bundles, places) = prepare(&folder, &folder.join("bundles-1"), names.clone()).unwrap();
+        assert_eq!(bundles, ["vi_bundle_01", "vi_bundle_02"]);
+        assert_eq!(places.iter().map(|(name, _)| &name[..]).collect::<Vec<_>>(), ["vi_bundle_01", "vi_bundle_02", "int_hotel"]);
+        let (mut next, mut hidden) = (0, Vec::new());
+        let mut number = || {
+            next += 1;
+            next
+        };
+        assert_eq!(show_all(&places, |_, _| Some(number()), |_| panic!("nothing to hide")).unwrap(), [1, 2, 3]);
+        // Another mod has the files of the last one.
+        let refused = show_all(&places, |name, _| (name != "int_hotel").then(&mut number), |handle| hidden.push(handle));
+        assert!(refused.unwrap_err().starts_with("int_hotel: "));
+        assert_eq!(hidden, [4, 5]);
+        // A bundle that cannot be made.
+        std::fs::remove_file(folder.join("pack/int_home_10/content.xml")).unwrap();
+        assert!(prepare(&folder, &folder.join("bundles-2"), names).unwrap_err().starts_with("the bundles cannot be made"));
         std::fs::remove_dir_all(folder).unwrap();
     }
 

@@ -16,10 +16,14 @@ const API: i32 = 6;
 const ASK: &str = "vi-interiors.ask";
 const ANSWER: &str = "vi-interiors.api";
 
+/// "VIIN": another mod can tell by it that this is the table.
+const TAG: u32 = u32::from_le_bytes(*b"VIIN");
+
 /// The functions below, in the order of the header. New ones come at the end.
 #[repr(C)]
 pub struct Table {
     size: u32,
+    tag: u32,
     api: extern "C" fn() -> i32,
     count: extern "C" fn() -> i32,
     name: unsafe extern "C" fn(i32, *mut c_char, i32) -> i32,
@@ -37,6 +41,7 @@ pub struct Table {
 
 static TABLE: Table = Table {
     size: size_of::<Table>() as u32,
+    tag: TAG,
     api: ViInteriorsApi,
     count: ViInteriorCount,
     name: ViInteriorName,
@@ -195,6 +200,12 @@ pub extern "C" fn ViInteriorUnlock(index: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_table_is_as_older_versions_of_other_mods_expect_it() {
+        assert_eq!((std::mem::offset_of!(Table, tag), std::mem::offset_of!(Table, api), size_of::<Table>()), (4, 8, 8 + 13 * 8));
+        assert_eq!((TABLE.size, TABLE.tag.to_le_bytes()), (112, *b"VIIN"));
+    }
 
     #[test]
     fn a_text_goes_out_whole_or_not_at_all() {
