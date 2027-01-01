@@ -1,7 +1,7 @@
 # The loader of VI Interiors by PhialsBasement, unchanged, on the layer in ../layer.
 [package]
 name = "addon-packs"
-version = "0.7.1-win.18-pengvin.4"
+version = "0.7.1-win.18-pengvin.5"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
