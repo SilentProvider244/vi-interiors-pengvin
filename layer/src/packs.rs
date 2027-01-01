@@ -101,11 +101,16 @@ fn new_folder(data: &Path) -> PathBuf {
     (now..).map(|number| data.join(format!("{BUNDLES}-{number:x}"))).find(|folder| !folder.exists()).unwrap_or_default()
 }
 
+/// Whether this is what [`new_folder`] puts at the end of a name.
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|digit| digit.is_ascii_hexdigit())
+}
+
 /// Takes away the bundles of earlier starts.
 fn clear(data: &Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(data)?.flatten() {
         let name = entry.file_name();
-        let of_ours = name.to_str().and_then(|name| name.strip_prefix(BUNDLES)).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'));
+        let of_ours = name.to_str().and_then(|name| name.strip_prefix(BUNDLES)).is_some_and(|rest| rest.is_empty() || rest.strip_prefix('-').is_some_and(is_number));
         if of_ours && entry.file_type()?.is_dir() {
             std::fs::remove_dir_all(entry.path())?;
         }
@@ -142,7 +147,7 @@ fn move_on(shown: &mut Shown, mut show: impl FnMut(&str, u64, &Path) -> Option<u
 
 /// Once the player is in the world. The game has every archive open by then, and those stay open.
 pub fn in_world() {
-    let Some(mut shown) = SHOWN.lock().unwrap_or_else(|broken| broken.into_inner()).take() else { return };
+    let Some(mut shown) = SHOWN.lock().unwrap_or_else(|broken| broken.into_inner()).take().filter(|shown| !shown.bundles.is_empty()) else { return };
     let Some(host) = runtime::host() else { return };
     let moved = move_on(&mut shown, |name, handle, place| {
         if handle != 0 {
@@ -365,9 +370,12 @@ mod tests {
         }
         std::fs::create_dir_all(folder.join("bundles/vi_bundle_01/levels")).unwrap();
         std::fs::create_dir_all(folder.join("bundles-7")).unwrap();
-        std::fs::create_dir_all(folder.join("bundlesother")).unwrap();
+        for name in ["bundlesother", "bundles-my copy", "bundles-"] {
+            std::fs::create_dir_all(folder.join(name)).unwrap();
+        }
         clear(&folder).unwrap();
-        assert!(!folder.join("bundles").exists() && !folder.join("bundles-7").exists() && folder.join("bundlesother").exists() && folder.join("pack").exists());
+        assert!(!folder.join("bundles").exists() && !folder.join("bundles-7").exists() && folder.join("pack").exists());
+        assert!(["bundlesother", "bundles-my copy", "bundles-"].iter().all(|name| folder.join(name).exists()), "not ours");
         let names = read(&folder.join("pack"));
         let first = new_folder(&folder);
         let (bundles, _) = bundle(&folder, &first, &names).unwrap();

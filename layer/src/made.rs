@@ -208,7 +208,9 @@ fn tidy(folder: &Path) -> Vec<Order> {
     }
     let mut orders = Vec::new();
     for (name, sum, bytes) in recipes {
-        let is_there = name.starts_with(MAP) || folder.join(INTERIORS).join(format!("{name}.json")).is_file();
+        // The game does not take a pack without this file, so one that lost it is made again.
+        let is_whole = folder.join(PACKS).join(&name).join("setup2.xml").is_file();
+        let is_there = is_whole && (name.starts_with(MAP) || folder.join(INTERIORS).join(format!("{name}.json")).is_file());
         if is_there && made_from(&folder.join(PACKS).join(&name)) == Some(sum) {
             continue;
         }
@@ -470,6 +472,13 @@ mod tests {
         make_all(&folder, &orders, &Copies::new());
         assert!(tidy(&folder).is_empty());
         assert_eq!((text(folder.join("pack/int_a/setup2.xml")), text(folder.join("interiors/int_a.json"))), ("two".into(), "{2}".into()));
+        // Somebody took a file out of it.
+        fs::remove_file(folder.join("pack/int_a/setup2.xml")).unwrap();
+        let orders = tidy(&folder);
+        assert_eq!(orders.len(), 1);
+        make_all(&folder, &orders, &Copies::new());
+        assert!(tidy(&folder).is_empty());
+        assert_eq!(text(folder.join("pack/int_a/setup2.xml")), "two");
         // Without its recipe.
         fs::remove_file(file).unwrap();
         assert!(tidy(&folder).is_empty());
@@ -514,7 +523,7 @@ mod tests {
     #[test]
     fn a_pack_that_is_in_use_is_copied() {
         let folder = folder("in-use");
-        fs::write(folder.join("recipes/int_a.recipe"), recipe(&[("levels/a", "one"), (INTERIOR, "{1}")])).unwrap();
+        fs::write(folder.join("recipes/int_a.recipe"), recipe(&[("setup2.xml", "one"), ("levels/a", "one"), (INTERIOR, "{1}")])).unwrap();
         make_all(&folder, &tidy(&folder), &Copies::new());
         let open = fs::File::open(folder.join("new/int_a/levels/a")).unwrap();
         assert!(tidy(&folder).is_empty());
@@ -547,6 +556,7 @@ mod tests {
             let bytes = recipe(&[(INTERIOR, &format!("{{\"inside\": {place}}}"))]);
             fs::write(folder.join(INTERIORS).join(format!("{name}.json")), format!("{{\"inside\": {place}}}")).unwrap();
             fs::write(folder.join(PACKS).join(name).join(MADE_FROM), format!("{:08x}", crc(&bytes))).unwrap();
+            fs::write(folder.join(PACKS).join(name).join("setup2.xml"), "").unwrap();
             fs::write(folder.join(RECIPES).join(format!("{name}.recipe")), bytes).unwrap();
         }
         for _ in 0..2 {
