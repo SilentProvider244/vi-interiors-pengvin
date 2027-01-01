@@ -38,6 +38,28 @@ const fn answers(places: u32) -> [u8; 5] {
     [0xB8, a, b, c, d]
 }
 
+/// The third list has a place for every thing that a script or a mod has asked for, 1,850 of them, until the thing is gone; the game stops when it is
+/// full. Whoever lists the things around the player takes a place for each one found, and `seats.rs` does that wherever our rooms are near. Added in
+/// the PengVIn port: the mod "More Handles" does the same, and whichever of the two comes second finds it done.
+const ASKS_HANDLES: usize = 0x5C8_FE54;
+const HANDLES: u32 = 8192;
+/// The list's name, the 1 and the table of sizes that go with the question, and `call` of what answers it.
+const ASKS_FOR_HANDLES: [u8; 24] = [
+    0x41, 0xB8, 0xD7, 0xA8, 0x11, 0x73, 0x41, 0xB9, 0x01, 0, 0, 0, 0x48, 0x8B, 0x48, 0x08, 0x8B, 0x50, 0x10, 0xE8, 0xD4, 0xF0, 0x43, 0xFF,
+];
+
+/// The same, with the answer in place of the call.
+const fn handles(places: u32) -> [u8; 24] {
+    let mut code = ASKS_FOR_HANDLES;
+    let answer = answers(places);
+    let mut at = 0;
+    while at < answer.len() {
+        code[19 + at] = answer[at];
+        at += 1;
+    }
+    code
+}
+
 /// Stages the longer lists. The interiors work without it too, so where the code is another there is only a line in the log.
 pub fn stage(title_base: usize) {
     // SAFETY: the same three instructions with other numbers, compared before anything is written.
@@ -51,6 +73,12 @@ pub fn stage(title_base: usize) {
         log::info(&format!("room for {SOLID} solid things in the world"));
     } else {
         log::warn("the list of solid things in the world keeps its length: another mod changed that code");
+    }
+    // SAFETY: as above: one call becomes one instruction of the same length.
+    if unsafe { Hooks.stage_patch(title_base + ASKS_HANDLES, &ASKS_FOR_HANDLES, &handles(HANDLES)) } {
+        log::info(&format!("room for {HANDLES} handles"));
+    } else {
+        log::info("the list of handles is left as it is: more-handles has made it longer, or the code is another");
     }
 }
 
@@ -68,6 +96,13 @@ mod tests {
         assert_eq!(asks()[0], 0xE8);
         assert!(SOLID > 22_500 && SOLID < 0x1_0000);
         assert_eq!(answers(SOLID), [0xB8, 0xC8, 0xAF, 0, 0]);
+    }
+
+    #[test]
+    fn only_the_question_for_handles_goes() {
+        let new = handles(HANDLES);
+        assert_eq!(new[..19], ASKS_FOR_HANDLES[..19]);
+        assert_eq!(new[19..], [0xB8, 0, 0x20, 0, 0]);
     }
 
     #[test]
