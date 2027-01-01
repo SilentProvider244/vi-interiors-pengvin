@@ -6,7 +6,8 @@
 
 use std::ffi::{CString, c_char};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::hooks::{HookCallback, Regs};
 use crate::{log, made, map_shapes, runtime};
@@ -15,6 +16,17 @@ const GAME_FOLDER: &str = "G:/pack/";
 /// In the data folder.
 const PACKS: &str = "pack";
 const BUNDLES: &str = "bundles";
+/// PengVIn writes down which files a start reads and opens all of them at the next start, before any mod runs: some 2000 of the bundles', more
+/// than many systems allow a process, and then the title does not start. So no start uses a folder's name that an earlier one had, and once the
+/// world is there the bundles move to one more: what was written down is then not found, and not opened.
+struct Shown {
+    data: PathBuf,
+    folder: PathBuf,
+    bundles: Vec<(String, u64)>,
+}
+
+static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
+
 /// What the names of the bundles begin with, and how many packs are in one.
 const BUNDLE: &str = "vi_bundle_";
 const IN_ONE: usize = 10;
@@ -83,12 +95,69 @@ fn list_of(pack: &Path, name: &str) -> Option<String> {
 /// The bundles by name, and the packs that are in them.
 type Bundles = (Vec<String>, Vec<String>);
 
-/// Writes the bundles.
-fn bundle(data: &Path, names: &[String]) -> std::io::Result<Bundles> {
-    let folder = data.join(BUNDLES);
-    if folder.exists() {
-        std::fs::remove_dir_all(&folder)?;
+/// A folder for bundles that was never there.
+fn new_folder(data: &Path) -> PathBuf {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
+    (now..).map(|number| data.join(format!("{BUNDLES}-{number:x}"))).find(|folder| !folder.exists()).unwrap_or_default()
+}
+
+/// Takes away the bundles of earlier starts.
+fn clear(data: &Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(data)?.flatten() {
+        let name = entry.file_name();
+        let of_ours = name.to_str().and_then(|name| name.strip_prefix(BUNDLES)).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'));
+        if of_ours && entry.file_type()?.is_dir() {
+            std::fs::remove_dir_all(entry.path())?;
+        }
     }
+    Ok(())
+}
+
+/// Moves the bundles to another folder, one after the other. `show` has one shown from its new place in place of its old one, which its handle
+/// names, and gives the new handle; without one the bundle goes back to where it was. How many moved.
+fn move_on(shown: &mut Shown, mut show: impl FnMut(&str, u64, &Path) -> Option<u64>) -> std::io::Result<usize> {
+    let to = new_folder(&shown.data);
+    std::fs::create_dir(&to)?;
+    let mut moved = 0;
+    for (name, handle) in &mut shown.bundles {
+        let (old, new) = (shown.folder.join(&*name), to.join(&*name));
+        std::fs::rename(&old, &new)?;
+        if let Some(now) = show(name, *handle, &new) {
+            *handle = now;
+            moved += 1;
+            continue;
+        }
+        std::fs::rename(&new, &old)?;
+        match show(name, 0, &old) {
+            Some(now) => *handle = now,
+            None => log::error(&format!("{name}: PengVIn no longer shows it in the game's folder")),
+        }
+    }
+    if moved == shown.bundles.len() {
+        std::fs::remove_dir(&shown.folder)?;
+        shown.folder = to;
+    }
+    Ok(moved)
+}
+
+/// Once the player is in the world. The game has every archive open by then, and those stay open.
+pub fn in_world() {
+    let Some(mut shown) = SHOWN.lock().unwrap_or_else(|broken| broken.into_inner()).take() else { return };
+    let Some(host) = runtime::host() else { return };
+    let moved = move_on(&mut shown, |name, handle, place| {
+        if handle != 0 {
+            host.files().remove(handle);
+        }
+        host.files().overlay(&format!("pack/{name}"), place.to_str()?)
+    });
+    match moved {
+        Ok(moved) => log::info(&format!("{moved} of {} bundles moved on, so the next start does not open their files at once", shown.bundles.len())),
+        Err(problem) => log::error(&format!("the bundles stay where they are, and the next start may open too many files: {problem}")),
+    }
+}
+
+/// Writes the bundles to this folder.
+fn bundle(data: &Path, folder: &Path, names: &[String]) -> std::io::Result<Bundles> {
     let (mut made, mut inside) = (Vec::new(), Vec::new());
     let place_of = |name: &str| data.join(PACKS).join(name);
     let packs: Vec<(&String, String)> = names.iter().filter_map(|name| Some((name, list_of(&place_of(name), name)?))).collect();
@@ -166,7 +235,11 @@ pub fn stage(title_base: usize, data: &str) -> Result<(), String> {
     if allowed < files + OTHER_FILES {
         return Err(format!("the system lets the game open {allowed} files, and the buildings need {}", files + OTHER_FILES));
     }
-    let (bundles, inside) = match bundle(data, &names) {
+    if let Err(problem) = clear(data) {
+        log::warn(&format!("the bundles of the last start stay: {problem}"));
+    }
+    let folder = new_folder(data);
+    let (bundles, inside) = match bundle(data, &folder, &names) {
         Ok(made) => made,
         Err(problem) => {
             log::error(&format!("the packs go to the game one by one, and it stops if they are more than some 215: no bundles, {problem}"));
@@ -176,14 +249,18 @@ pub fn stage(title_base: usize, data: &str) -> Result<(), String> {
     names.retain(|name| !inside.contains(name));
     log::info(&format!("{} of them are given to the game in {} bundles", inside.len(), bundles.len()));
     let shown: Vec<(&String, PathBuf)> =
-        bundles.iter().map(|name| (name, data.join(BUNDLES).join(name))).chain(names.iter().map(|name| (name, data.join(PACKS).join(name)))).collect();
+        bundles.iter().map(|name| (name, folder.join(name))).chain(names.iter().map(|name| (name, data.join(PACKS).join(name)))).collect();
     let host = runtime::host().ok_or("PengVIn is not there")?;
+    let mut kept = Vec::new();
     for (name, place) in &shown {
         let place = place.to_str().ok_or("the data folder's name is not text")?;
-        if host.files().overlay(&format!("pack/{name}"), place).is_none() {
-            log::error(&format!("{name}: PengVIn does not show it in the game's folder, so what is in it stays shut"));
+        match host.files().overlay(&format!("pack/{name}"), place) {
+            Some(handle) if bundles.contains(name) => kept.push(((*name).clone(), handle)),
+            Some(_) => {}
+            None => log::error(&format!("{name}: PengVIn does not show it in the game's folder, so what is in it stays shut")),
         }
     }
+    *SHOWN.lock().unwrap_or_else(|broken| broken.into_inner()) = Some(Shown { data: data.to_owned(), folder, bundles: kept });
     // Upstream adds the packs that interiors name; the map's belong to none.
     let own = bundles.iter().chain(names.iter().filter(|name| name.starts_with(map_shapes::PACK)));
     let paths = own.filter_map(|name| CString::new(format!("{GAME_FOLDER}{name}")).ok()).collect();
@@ -242,10 +319,10 @@ mod tests {
         std::fs::create_dir_all(folder.join("pack/empty")).unwrap();
         let names = read(&folder.join("pack"));
         assert_eq!(names.len(), 13);
-        let (bundles, inside) = bundle(&folder, &names).unwrap();
+        let (bundles, inside) = bundle(&folder, &folder.join("bundles-1"), &names).unwrap();
         assert_eq!(bundles, ["vi_bundle_01", "vi_bundle_02"]);
         assert!(inside.len() == 12 && !inside.contains(&"int_hotel".to_owned()));
-        let read = |path: &str| std::fs::read_to_string(folder.join("bundles").join(path)).unwrap();
+        let read = |path: &str| std::fs::read_to_string(folder.join("bundles-1").join(path)).unwrap();
         assert_eq!(read("vi_bundle_02/setup2.xml"), "<deviceName>vi_bundle_02</deviceName>");
         assert_eq!(read("vi_bundle_02/content.xml"), "$(root)/changesets/ccs_vi_bundle_02_vehicle.meta");
         let list = read("vi_bundle_02/changesets/ccs_vi_bundle_02_vehicle.meta");
@@ -256,12 +333,51 @@ mod tests {
         }
         assert_eq!(list.matches("<Item>").count(), 4);
         // The next start, with fewer.
+        clear(&folder).unwrap();
         for number in 0..3 {
             std::fs::remove_dir_all(folder.join(format!("pack/int_home_{number:02}"))).unwrap();
         }
         let names: Vec<String> = (3..12).map(|number| format!("int_home_{number:02}")).collect();
-        assert_eq!(bundle(&folder, &names).unwrap().0, ["vi_bundle_01"]);
-        assert!(!folder.join("bundles/vi_bundle_02").exists());
+        assert_eq!(bundle(&folder, &folder.join("bundles-1"), &names).unwrap().0, ["vi_bundle_01"]);
+        assert!(!folder.join("bundles-1/vi_bundle_02").exists());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn what_a_start_read_is_not_there_for_the_next_one() {
+        let folder = folder("moves");
+        for number in 0..12 {
+            made(&folder, &format!("int_home_{number:02}"), &[&format!("int_home_{number:02}_models0.rpf")]);
+        }
+        std::fs::create_dir_all(folder.join("bundles/vi_bundle_01/levels")).unwrap();
+        std::fs::create_dir_all(folder.join("bundles-7")).unwrap();
+        std::fs::create_dir_all(folder.join("bundlesother")).unwrap();
+        clear(&folder).unwrap();
+        assert!(!folder.join("bundles").exists() && !folder.join("bundles-7").exists() && folder.join("bundlesother").exists() && folder.join("pack").exists());
+        let names = read(&folder.join("pack"));
+        let first = new_folder(&folder);
+        let (bundles, _) = bundle(&folder, &first, &names).unwrap();
+        let file = "vi_bundle_02/levels/int_home_11_models0.rpf";
+        // As PengVIn does: the file is open, and its path is what is written down.
+        let open = std::fs::File::open(first.join(file)).unwrap();
+        let written = std::fs::read_link(format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&open))).unwrap();
+        let mut shown = Shown { data: folder.clone(), folder: first.clone(), bundles: bundles.iter().cloned().zip(1..).collect() };
+        let mut calls = Vec::new();
+        let moved = move_on(&mut shown, |name, handle, place| {
+            assert!(place.join("setup2.xml").is_file());
+            calls.push((name.to_owned(), handle));
+            Some(handle + 10)
+        });
+        assert_eq!(moved.unwrap(), 2);
+        assert_eq!(calls, [("vi_bundle_01".to_owned(), 1), ("vi_bundle_02".to_owned(), 2)]);
+        assert_eq!(shown.bundles, [("vi_bundle_01".to_owned(), 11), ("vi_bundle_02".to_owned(), 12)]);
+        assert!(!written.exists() && !first.exists() && shown.folder.join(file).is_file());
+        assert_eq!(std::io::read_to_string(open).unwrap(), "int_home_11");
+        // One that PengVIn does not take goes back.
+        let second = shown.folder.clone();
+        let moved = move_on(&mut shown, |name, handle, _| (name != "vi_bundle_02" || handle == 0).then_some(handle + 20));
+        assert_eq!(moved.unwrap(), 1);
+        assert!(second.join(file).is_file() && shown.bundles[1].1 == 20);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

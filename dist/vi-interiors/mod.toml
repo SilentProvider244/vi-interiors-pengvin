@@ -1,5 +1,5 @@
 name = "VI Interiors"
-version = "0.7.1-win.18-pengvin.2"
+version = "0.7.1-win.18-pengvin.3"
 author = "PhialsBasement and CrumbleCode (original); SilentProvider244 (PengVIn port)"
 description = "Walk into 215 more buildings: homes, shops, a church, a hotel and more, with people inside. The first start prepares them from your own game files, and they are open after a restart. This is a port of VI Interiors for Windows."
 library = "libvi_interiors.so"

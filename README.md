@@ -13,6 +13,7 @@ A port of VI Interiors for Windows 0.7.1-win.18 by CrumbleCode, which continues 
 
 - A mod that replaces the outside of a building keeps that one building from being made. With Real Florida these are two of the 215. They are left out, and the log names them. To try them again, delete the folder `left-out` in the mod's data folder.
 - The mod holds no files of the game and changes none. What it makes is in its data folder, about 420 MB.
+- If the game no longer starts after playing with pengvin.1 or pengvin.2 of this port, delete the file `~/.cache/PengVIn/last-load` once. Only the next load takes a little longer.
 - The settings are in Pause > Settings > PengVIn > Mods. Messages are in English, or in German when the game is.
 - Home Invasions, a mod of its own, lets you break into the locked homes.
 

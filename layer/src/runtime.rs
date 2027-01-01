@@ -193,6 +193,7 @@ unsafe fn one_frame(seconds: f64, known: &mut [u64; 2]) {
 fn in_world() {
     log::write(LogLevel::Info, "the player is in the world");
     made::in_world();
+    packs::in_world();
     if !hooks::never_called().is_empty() {
         log::error("the game read its packs without the mod, so no interior is loaded");
     }
