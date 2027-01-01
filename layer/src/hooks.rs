@@ -75,6 +75,15 @@ impl Hooks {
         false
     }
 
+    /// The same where another mod may well have done it already: then nothing is wrong, and the log has no error.
+    ///
+    /// # Safety
+    /// As for [`Self::stage_patch`].
+    pub unsafe fn stage_patch_if_free(&self, address: usize, expected: &[u8], new_bytes: &[u8]) -> bool {
+        // SAFETY: the caller's.
+        runtime::host().is_some_and(|host| unsafe { host.hooks().stage_patch(address, expected, new_bytes) })
+    }
+
     /// Stages a callback before a function of the game. A callback after it, or a gate, is not used by the loader.
     ///
     /// # Safety

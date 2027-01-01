@@ -75,7 +75,7 @@ pub fn stage(title_base: usize) {
         log::warn("the list of solid things in the world keeps its length: another mod changed that code");
     }
     // SAFETY: as above: one call becomes one instruction of the same length.
-    if unsafe { Hooks.stage_patch(title_base + ASKS_HANDLES, &ASKS_FOR_HANDLES, &handles(HANDLES)) } {
+    if unsafe { Hooks.stage_patch_if_free(title_base + ASKS_HANDLES, &ASKS_FOR_HANDLES, &handles(HANDLES)) } {
         log::info(&format!("room for {HANDLES} handles"));
     } else {
         log::info("the list of handles is left as it is: more-handles has made it longer, or the code is another");

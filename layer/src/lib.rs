@@ -40,6 +40,9 @@ pub use host as real;
 /// Why the mod is off when the game's code is not as expected.
 const NOT_THIS_GAME: &str = "not game build 1.0.2.1, or another mod changed the same code";
 
+/// In the loader's line for a piece of a wall, before the file's number.
+const PIECE_MOVED: &str = ": opened the collision file ";
+
 /// What a mod gets to work with.
 #[derive(Clone, Copy)]
 pub struct Host {
@@ -58,8 +61,12 @@ impl Host {
         self.mod_dir
     }
 
+    /// What the loader has to say. It has a line for every piece of a wall that it moves aside, hundreds for a villa each time that the game loads
+    /// the file: one for each file is enough.
     pub fn log(&self, level: LogLevel, message: &str) {
-        log::write(level, message);
+        if !message.contains(PIECE_MOVED) || log::is_full() || log::is_new(message) {
+            log::write(level, message);
+        }
     }
 
     pub fn natives(&self) -> Natives {
