@@ -46,7 +46,9 @@ pub fn next_frame() -> bool {
 /// A message on the screen.
 pub fn notify(message: &str) {
     if let Some(host) = runtime::host() {
-        host.toast(message, NOTICE_MS);
+        for line in crate::notice::lines(message) {
+            host.toast(&line, NOTICE_MS);
+        }
     }
 }
 

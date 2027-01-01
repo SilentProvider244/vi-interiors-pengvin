@@ -19,6 +19,7 @@ mod log;
 mod made;
 mod map_shapes;
 mod markers;
+mod notice;
 mod packs;
 mod people;
 mod plants;
