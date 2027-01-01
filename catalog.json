@@ -6,24 +6,24 @@
       "id": "vi-interiors",
       "added": "2026-12-31T21:24:03Z",
       "name": "VI Interiors (port)",
-      "version": "0.7.1-win.18-pengvin.5",
+      "version": "0.7.1-win.20-pengvin.1",
       "author": "PhialsBasement and CrumbleCode; PengVIn port by SilentProvider244",
-      "updated": "2027-01-01T04:32:11Z",
+      "updated": "2027-01-01T17:04:28Z",
       "category": "World",
-      "summary": "215 locked buildings just opened: walk into homes, shops, a hotel and more.",
-      "description": "Walk in through real doors, without loading screens, and find people inside: homes, shops, a hotel, a motel, a church, a gym, a pawn shop, a pizza place and more. Most homes are locked until you break in, and every building has a door on the map. The mod makes the buildings from your own files at the first start; restart once when it says it is done. Messages in English and German.",
+      "summary": "229 locked buildings just opened: walk into villas, homes, shops, a hotel and more.",
+      "description": "Walk in through real doors, without loading screens, and find people inside: villas, homes, shops, a hotel, a motel, a church, a gym, a pawn shop, a pizza place and more. Most homes are locked until you break in, and every building has a door on the map. The mod makes the buildings from your own files at the first start; restart once when it says it is done. Messages in English and German.",
       "library": "libvi_interiors.so",
       "prebuilt": {
         "repo": "SilentProvider244/vi-interiors-pengvin",
-        "tag": "v0.7.1-win.18-pengvin.5",
-        "asset": "VI-Interiors-0.7.1-win.18-pengvin.5.zip",
-        "sha256": "bf4e5118bac64f7e65e90b4ae48c827cf5fbccff0fe5e35292ad4631359fbc52",
-        "size": 38409762
+        "tag": "v0.7.1-win.20-pengvin.1",
+        "asset": "vi-interiors-0.7.1-win.20-pengvin.1.zip",
+        "sha256": "73cea2c630751e4969f04d109aab1be867a9ac72fdc3f845743fbfcad9e351f4",
+        "size": 53256641
       },
       "requires": [],
       "abi": "1.8",
       "hotkeys": "",
-      "notes": "Port of the Windows version 0.7.1-win.18 by CrumbleCode, which continues https://github.com/PhialsBasement/vi-interiors; source at github.com/SilentProvider244/vi-interiors-pengvin. Only for title build 1.0.2.1, single player. The first start needs a loaded save and about 420 MB in the mod's data folder; if the mod asks for it, drive a few blocks away so that it can finish. A building whose files another mod replaces is left out: with Real Florida these are two of the 215. The mod turns off the title's signature check for archives in memory, so that the packs it makes load; no file of the title is changed. The share of locked homes, the people and the map icons can be changed in the mod settings.",
+      "notes": "Port of the Windows version 0.7.1-win.20 by CrumbleCode, which continues https://github.com/PhialsBasement/vi-interiors; source at github.com/SilentProvider244/vi-interiors-pengvin. Only for title build 1.0.2.1, single player. The first start needs a loaded save and about 560 MB in the mod's data folder; if the mod asks for it, drive a few blocks away so that it can finish. A building whose files another mod replaces is left out: with Real Florida these are two of the 229. The mod turns off the title's signature check for archives in memory, so that the packs it makes load; no file of the title is changed. The share of locked homes, the people and the map icons can be changed in the mod settings.",
       "upstream": "https://github.com/CrumbleCode/vi-interiors-win",
       "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\">\n  <defs><linearGradient id=\"g\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#ff8a4c\"/><stop offset=\"1\" stop-color=\"#7a1f5c\"/></linearGradient></defs>\n  <rect width=\"48\" height=\"48\" fill=\"url(#g)\"/>\n  <path d=\"M7 24 24 10l17 14v15H7z\" fill=\"#2a0f2b\"/>\n  <path d=\"M18 39V23h12v16z\" fill=\"#ffe08a\"/>\n  <path d=\"M18 39V23l8 3v16z\" fill=\"#fff\"/>\n  <circle cx=\"24\" cy=\"33\" r=\"1.2\" fill=\"#7a1f5c\"/>\n</svg>"
     }
